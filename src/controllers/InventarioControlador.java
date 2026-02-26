@@ -1,9 +1,6 @@
 package controllers;
 
-import java.awt.event.ActionEvent;
-import java.awt.event.ActionListener;
-import java.awt.event.MouseAdapter;
-import java.awt.event.MouseEvent;
+import java.awt.event.*;
 import javax.swing.JOptionPane;
 import javax.swing.table.DefaultTableModel;
 import models.InventarioModelo;
@@ -11,174 +8,168 @@ import models.Producto;
 import views.Inventario;
 
 public class InventarioControlador implements ActionListener {
-
     private Inventario vista;
     private InventarioModelo modelo;
 
-    // Constructor: Aquí conectamos la vista y el modelo
     public InventarioControlador(Inventario vista, InventarioModelo modelo) {
         this.vista = vista;
         this.modelo = modelo;
 
-        // Le ponemos las orejas (Listeners) a los botones para que escuchen los clics
+        // ENLAZAR TODOS LOS BOTONES
         this.vista.btnAgregar.addActionListener(this);
         this.vista.btnLimpiar.addActionListener(this);
-        this.vista.btnEditar.addActionListener(this);
-        this.vista.btnBorrar.addActionListener(this);
-        this.vista.btnVender.addActionListener(this);
+        this.vista.btnEditar.addActionListener(this); 
+        this.vista.btnBorrar.addActionListener(this); 
+        this.vista.btnVender.addActionListener(this); 
+        this.vista.btnEntrada.addActionListener(this);
 
-        // Esto es un toque coqueto: Cuando usted haga clic en una fila de la tabla, 
-        // los datos se pasan automáticamente a las cajas de texto de la izquierda.
+        // ESCUCHAR CAMBIOS EN EL COMBO DE CATEGORÍA
+        this.vista.cmbCate.addActionListener(e -> alternarVisibilidadTallas());
+
+        // ESCUCHAR CLICS EN LA TABLA
         this.vista.jTable1.addMouseListener(new MouseAdapter() {
             @Override
             public void mouseClicked(MouseEvent e) {
-                cargarDatosEnFormulario();
+                cargarDatosFormulario();
             }
         });
+        
+        // Estado inicial de la interfaz
+        alternarVisibilidadTallas();
     }
 
-    // Método para arrancar la ventana
-    public void iniciar() {
-        vista.setTitle("Gestión de Inventario - TecniSkate");
-        vista.setLocationRelativeTo(null); // Para que salga en el centro de la pantalla
-        vista.setVisible(true);
+    private void alternarVisibilidadTallas() {
+        String categoria = vista.cmbCate.getSelectedItem().toString();
+        // Ajustado al nombre que pusiste en tu diseño
+        boolean esRopa = categoria.equalsIgnoreCase("Camiseta y pantaloneta");
+        
+        vista.lblTallaCamisas.setVisible(esRopa);
+        vista.cmbTallaCamisas.setVisible(esRopa);
+        
+        vista.lblTallaZapatos.setVisible(!esRopa);
+        vista.cmbTallaZapatos.setVisible(!esRopa);
     }
 
-    // Aquí es donde pasa la magia cuando usted espicha un botón
     @Override
     public void actionPerformed(ActionEvent e) {
-        
-        // --- BOTÓN AGREGAR ---
-        if (e.getSource() == vista.btnAgregar) {
-            try {
-                // Sacamos los datos de la interfaz
-                String nombre = vista.txtNombrep.getText();
-                String categoria = vista.cmbCate.getSelectedItem().toString();
-                int cantidad = (int) vista.spnCant.getValue();
-                double precio = Double.parseDouble(vista.txtPrecio.getText());
+        if (e.getSource() == vista.btnAgregar) ejecutarRegistro();
+        if (e.getSource() == vista.btnEntrada) gestionarStock(true);
+        if (e.getSource() == vista.btnVender) gestionarStock(false); 
+        if (e.getSource() == vista.btnBorrar) eliminarRegistro(); 
+        if (e.getSource() == vista.btnEditar) editarRegistro(); 
+        if (e.getSource() == vista.btnLimpiar) limpiarCampos();
+    }
 
-                // Validamos que el mk no deje el nombre vacío
-                if (nombre.isEmpty()) {
-                    JOptionPane.showMessageDialog(vista, "¡Hágale suave! El nombre no puede estar vacío.", "Pilas", JOptionPane.WARNING_MESSAGE);
-                    return;
-                }
-
-                // Creamos el producto y lo mandamos al modelo
-                Producto nuevoProd = new Producto(nombre, categoria, cantidad, precio);
-                modelo.agregarProducto(nuevoProd);
-                
-                actualizarTabla();
-                limpiarCampos();
-                JOptionPane.showMessageDialog(vista, "¡Coronamos! Producto agregado con éxito.");
-                
-            } catch (NumberFormatException ex) {
-                JOptionPane.showMessageDialog(vista, "¡Qué huevón! Escriba un precio válido, puros números.", "Error", JOptionPane.ERROR_MESSAGE);
+    private void ejecutarRegistro() {
+        try {
+            String nombre = vista.txtNombrep.getText().trim();
+            if (nombre.isEmpty()) {
+                JOptionPane.showMessageDialog(vista, "Ingrese el nombre del producto.");
+                return;
             }
-        }
+            
+            String categoria = vista.cmbCate.getSelectedItem().toString();
+            int cantidad = (int) vista.spnCant.getValue();
+            
+            // Decidir qué talla tomar basado en la categoría "Camiseta y pantaloneta"
+            String talla = categoria.equalsIgnoreCase("Camiseta y pantaloneta") ? 
+                           vista.cmbTallaCamisas.getSelectedItem().toString() : 
+                           vista.cmbTallaZapatos.getSelectedItem().toString();
+            
+            double precio = Double.parseDouble(vista.txtPrecio.getText());
 
-        // --- BOTÓN LIMPIAR ---
-        if (e.getSource() == vista.btnLimpiar) {
+            modelo.agregarProducto(new Producto(nombre, categoria, talla, cantidad, precio));
+            actualizarTabla();
             limpiarCampos();
+        } catch (Exception ex) {
+            JOptionPane.showMessageDialog(vista, "Error: Verifique el precio y los campos.");
+        }
+    }
+
+    private void gestionarStock(boolean esEntrada) {
+        int fila = vista.jTable1.getSelectedRow();
+        if (fila == -1) {
+            JOptionPane.showMessageDialog(vista, "Seleccione un producto en la tabla.");
+            return;
         }
 
-        // --- BOTÓN EDITAR ---
-        if (e.getSource() == vista.btnEditar) {
-            int filaSeleccionada = vista.jTable1.getSelectedRow();
-            if (filaSeleccionada >= 0) {
-                try {
-                    String nombre = vista.txtNombrep.getText();
-                    String categoria = vista.cmbCate.getSelectedItem().toString();
-                    int cantidad = (int) vista.spnCant.getValue();
-                    double precio = Double.parseDouble(vista.txtPrecio.getText());
-
-                    modelo.editarProducto(filaSeleccionada, nombre, categoria, cantidad, precio);
-                    actualizarTabla();
-                    limpiarCampos();
-                    JOptionPane.showMessageDialog(vista, "Producto actualizado, quedó una chimba.");
-                } catch (NumberFormatException ex) {
-                    JOptionPane.showMessageDialog(vista, "Verifique el precio, tiene que ser un número válido.", "Error", JOptionPane.ERROR_MESSAGE);
-                }
-            } else {
-                JOptionPane.showMessageDialog(vista, "Seleccione un producto de la tabla para poder editarlo, no sea toche.", "Aviso", JOptionPane.WARNING_MESSAGE);
-            }
-        }
-
-        // --- BOTÓN BORRAR ---
-        if (e.getSource() == vista.btnBorrar) {
-            int filaSeleccionada = vista.jTable1.getSelectedRow();
-            if (filaSeleccionada >= 0) {
-                int confirmacion = JOptionPane.showConfirmDialog(vista, "¿Seguro que quiere borrar esta vuelta?", "Confirmar", JOptionPane.YES_NO_OPTION);
-                if (confirmacion == JOptionPane.YES_OPTION) {
-                    modelo.eliminarProducto(filaSeleccionada);
-                    actualizarTabla();
-                    limpiarCampos();
-                    JOptionPane.showMessageDialog(vista, "Producto borrado del mapa.");
-                }
-            } else {
-                JOptionPane.showMessageDialog(vista, "Papi, seleccione algo en la tabla primero para borrar.", "Pilas", JOptionPane.WARNING_MESSAGE);
-            }
-        }
-
-        // --- BOTÓN VENDER ---
-        if (e.getSource() == vista.btnVender) {
-            int filaSeleccionada = vista.jTable1.getSelectedRow();
-            if (filaSeleccionada >= 0) {
-                String input = JOptionPane.showInputDialog(vista, "¿Cuántas unidades va a vender?");
-                if (input != null && !input.isEmpty()) {
-                    try {
-                        int cantAVender = Integer.parseInt(input);
-                        boolean ventaExitosa = modelo.venderProducto(filaSeleccionada, cantAVender);
-                        
-                        if (ventaExitosa) {
-                            actualizarTabla();
-                            JOptionPane.showMessageDialog(vista, "¡Caja registrada! Venta exitosa.");
-                        } else {
-                            JOptionPane.showMessageDialog(vista, "¡Paila! No hay tanto stock para vender eso.", "Stock Insuficiente", JOptionPane.ERROR_MESSAGE);
-                        }
-                    } catch (NumberFormatException ex) {
-                        JOptionPane.showMessageDialog(vista, "Ingrese un número entero válido, no invente.", "Error", JOptionPane.ERROR_MESSAGE);
+        String input = JOptionPane.showInputDialog(vista, "Cantidad de unidades:");
+        if (input != null) {
+            try {
+                int cant = Integer.parseInt(input);
+                if (esEntrada) {
+                    modelo.procesarEntrada(fila, cant);
+                } else {
+                    if (!modelo.procesarSalida(fila, cant)) {
+                        JOptionPane.showMessageDialog(vista, "Stock insuficiente.");
                     }
                 }
-            } else {
-                JOptionPane.showMessageDialog(vista, "Seleccione qué va a vender en la tabla.", "Aviso", JOptionPane.WARNING_MESSAGE);
+                actualizarTabla();
+            } catch (NumberFormatException ex) {
+                JOptionPane.showMessageDialog(vista, "Ingrese un número válido.");
             }
         }
     }
 
-    // --- MÉTODOS DE APOYO ---
-
-    // Este método coge los datos del modelo y los pinta en la tabla
-    private void actualizarTabla() {
-        DefaultTableModel tablaModelo = (DefaultTableModel) vista.jTable1.getModel();
-        tablaModelo.setRowCount(0); // Borra las filas viejas para no duplicar
-
-        for (Producto p : modelo.getListaDeProductos()) {
-            Object[] fila = new Object[4];
-            fila[0] = p.getNombre();
-            fila[1] = p.getCategoria();
-            fila[2] = p.getCantidad();
-            fila[3] = p.getPrecio();
-            tablaModelo.addRow(fila);
+    private void eliminarRegistro() {
+        int fila = vista.jTable1.getSelectedRow();
+        if (fila >= 0) {
+            modelo.eliminarProducto(fila);
+            actualizarTabla();
+            limpiarCampos();
+        } else {
+            JOptionPane.showMessageDialog(vista, "Seleccione un registro para eliminar.");
         }
     }
 
-    // Limpia los textfields después de hacer algo
+    private void editarRegistro() {
+        int fila = vista.jTable1.getSelectedRow();
+        if (fila >= 0) {
+            try {
+                Producto p = modelo.getListaDeProductos().get(fila);
+                p.setNombre(vista.txtNombrep.getText());
+                p.setCategoria(vista.cmbCate.getSelectedItem().toString());
+                
+                String talla = p.getCategoria().equalsIgnoreCase("Camiseta y pantaloneta") ? 
+                               vista.cmbTallaCamisas.getSelectedItem().toString() : 
+                               vista.cmbTallaZapatos.getSelectedItem().toString();
+                p.setTalla(talla);
+                p.setPrecio(Double.parseDouble(vista.txtPrecio.getText()));
+                
+                actualizarTabla();
+                JOptionPane.showMessageDialog(vista, "Producto actualizado.");
+            } catch (Exception ex) {
+                JOptionPane.showMessageDialog(vista, "Error al editar.");
+            }
+        }
+    }
+
+    private void actualizarTabla() {
+        DefaultTableModel t = (DefaultTableModel) vista.jTable1.getModel();
+        t.setRowCount(0);
+        for (Producto p : modelo.getListaDeProductos()) {
+            t.addRow(new Object[]{p.getNombre(), p.getCategoria(), p.getTalla(), p.getCantidad(), p.getPrecio()});
+        }
+    }
+
+    private void cargarDatosFormulario() {
+        int fila = vista.jTable1.getSelectedRow();
+        if (fila >= 0) {
+            vista.txtNombrep.setText(vista.jTable1.getValueAt(fila, 0).toString());
+            vista.cmbCate.setSelectedItem(vista.jTable1.getValueAt(fila, 1).toString());
+            vista.txtPrecio.setText(vista.jTable1.getValueAt(fila, 4).toString());
+        }
+    }
+
     private void limpiarCampos() {
         vista.txtNombrep.setText("");
-        vista.cmbCate.setSelectedIndex(0);
-        vista.spnCant.setValue(0);
         vista.txtPrecio.setText("");
+        vista.spnCant.setValue(0);
         vista.jTable1.clearSelection();
     }
 
-    // Carga los datos de la fila seleccionada a los cajoncitos para editarlos fácil
-    private void cargarDatosEnFormulario() {
-        int filaSeleccionada = vista.jTable1.getSelectedRow();
-        if (filaSeleccionada >= 0) {
-            vista.txtNombrep.setText(vista.jTable1.getValueAt(filaSeleccionada, 0).toString());
-            vista.cmbCate.setSelectedItem(vista.jTable1.getValueAt(filaSeleccionada, 1).toString());
-            vista.spnCant.setValue(Integer.parseInt(vista.jTable1.getValueAt(filaSeleccionada, 2).toString()));
-            vista.txtPrecio.setText(vista.jTable1.getValueAt(filaSeleccionada, 3).toString());
-        }
+    public void iniciar() {
+        vista.setLocationRelativeTo(null);
+        vista.setVisible(true);
     }
 }
